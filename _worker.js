@@ -8,6 +8,8 @@ function logError(request, message) {
 
 function createNewRequest(request, url, proxyHostname, originHostname) {
   const newRequestHeaders = new Headers(request.headers);
+
+  // 把请求头里出现的「你的反代域名」替换成「源站域名」（原有逻辑）
   for (const [key, value] of newRequestHeaders) {
     if (value.includes(originHostname)) {
       newRequestHeaders.set(
@@ -19,11 +21,33 @@ function createNewRequest(request, url, proxyHostname, originHostname) {
       );
     }
   }
+
+  // ★ 关键：强制 Host / Referer，避免源站 Cloudflare 1003
+  newRequestHeaders.set("Host", proxyHostname);
+  newRequestHeaders.set("Referer", `\( {url.protocol}// \){proxyHostname}/`);
+  // 可选：有的站还会看 Origin
+  newRequestHeaders.set("Origin", `\( {url.protocol}// \){proxyHostname}`);
+
+  // 可选：没有 UA 时补一个
+  if (!newRequestHeaders.get("User-Agent")) {
+    newRequestHeaders.set(
+      "User-Agent",
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    );
+  }
+
+  // 去掉容易引起源站异常的 CF 相关头（可选）
+  newRequestHeaders.delete("cf-connecting-ip");
+  newRequestHeaders.delete("cf-ray");
+  newRequestHeaders.delete("cf-visitor");
+  newRequestHeaders.delete("x-forwarded-for");
+  newRequestHeaders.delete("x-real-ip");
+
   return new Request(url.toString(), {
     method: request.method,
     headers: newRequestHeaders,
     body: request.body,
-    redirect: 'follow'
+    redirect: "follow",
   });
 }
 
